@@ -49,3 +49,10 @@ The MovingAverageOracle leverages data available from the HistoricalPriceFeed to
 |---|---|---|---|---|
 |Mainnet|0x7956cE4fbA992987A11bd44ff0Ddb62504711Be8|Daily|Wrapped Ethereum|0x729D19f657BD0614b4985Cf1D82531c67569197B|
 |Kovan|0x44Fd7B522255d6Ff8DF234488F9031e5c91373d7|Daily|Wrapped Ethereum|0x9Fe3077E4468e503a304909B6005E69D5C5B8907|
+
+**MovingAverageOracle**
+
+|Network|Address|Asset|priceFeedAddress|
+|---|---|---|---|
+|Mainnet|0x90b242eDd278E636E02C2054C861Fd46A7B96271|Wrapped Ethereum|0x7956cE4fbA992987A11bd44ff0Ddb62504711Be8|
+|Kovan|0x813F19236b7d241A6a3b42384DEd85bc159549Da|Wrapped Ethereum|0x44Fd7B522255d6Ff8DF234488F9031e5c91373d7|
