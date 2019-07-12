@@ -71,6 +71,10 @@ Manager contracts encode the logic for determining new allocations. Each manager
 
 5. **Determine proposal parameters:** The Manager next calculates the auction price parameters. The auctionTimeToPivot is hard-coded into the contract upon instantiation. The auctionStartPrice and the auctionPivotPrice are determined as a function of the “fair price” of the auction and the auctionTimeToPivot. “Fair price” is the ratio of the total cost of the nextSet to the total cost of the currentSet. If the nextSet is worth $1,500 and the currentSet SetToken is worth $1,200, the “fair value” is 1500/1200=1.25.
 
-In order to aid price discovery there must be ample granularity in auction prices. Most Managers target 30 minutes spent within every 1% range. Using this target the total price range of the auction is calculated with the formula:
+ In order to aid price discovery there must be ample granularity in auction prices. Most Managers target 30 
+ minutes spent within every 1% range. Using this target the total price range of the auction is calculated with 
+ the formula:
 
-By placing the “fair value” at the center of the range, the auctionStartPrice and the auctionPivotPrice can be calculated. With the returned address from the nextSet creation, all the parameters can be derived for the proposal.
+ By placing the “fair value” at the center of the range, the auctionStartPrice and the auctionPivotPrice can be 
+ calculated. With the returned address from the nextSet creation, all the parameters can be derived for the 
+ proposal.
