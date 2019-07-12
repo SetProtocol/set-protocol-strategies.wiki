@@ -56,3 +56,21 @@ The MovingAverageOracle leverages data available from the HistoricalPriceFeed to
 |---|---|---|---|
 |Mainnet|0x90b242eDd278E636E02C2054C861Fd46A7B96271|Wrapped Ethereum|0x7956cE4fbA992987A11bd44ff0Ddb62504711Be8|
 |Kovan|0x813F19236b7d241A6a3b42384DEd85bc159549Da|Wrapped Ethereum|0x44Fd7B522255d6Ff8DF234488F9031e5c91373d7|
+
+## Strategies
+Manager contracts encode the logic for determining new allocations. Each manager has its own little quirks based on the assets and strategies involved but in general maintain a similar proposal process. The steps found in each proposal process can be found below, for some Managers certain parts will be repeated, the math may vary, or additional checks may be required, you can find those deviations illuminated below.
+
+### General Proposal Implementation
+1. **Check Rebalancing Set conditions:** A user calls the “propose” function on the Manager with the address of the associated Rebalancing Set Token. The Manager validates 1) the rebalanceInterval has elapsed since the last rebalance and 2) that the rebalancing Set address is tracked by Core.
+
+2. **Query data from oracles:** The Manager pulls the most current price information (represented as an 18 decimal unsigned integer) from its associated oracles.
+
+3. **Verify price triggers met:** Once the price data has been received, a series of calculations are run to verify that the percent allocations of the current Set are outside the allocation bounds.
+
+4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units and naturalUnit (for more on unit and naturalUnits see our [white paper](https://www.setprotocol.com/pdf/set_protocol_whitepaper.pdf)) required to meet the target allocation. Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external createSet function with the SetTokenFactory address.
+
+5. **Determine proposal parameters:** The Manager next calculates the auction price parameters. The auctionTimeToPivot is hard-coded into the contract upon instantiation. The auctionStartPrice and the auctionPivotPrice are determined as a function of the “fair price” of the auction and the auctionTimeToPivot. “Fair price” is the ratio of the total cost of the nextSet to the total cost of the currentSet. If the nextSet is worth $1,500 and the currentSet SetToken is worth $1,200, the “fair value” is 1500/1200=1.25.
+
+In order to aid price discovery there must be ample granularity in auction prices. Most Managers target 30 minutes spent within every 1% range. Using this target the total price range of the auction is calculated with the formula:
+
+By placing the “fair value” at the center of the range, the auctionStartPrice and the auctionPivotPrice can be calculated. With the returned address from the nextSet creation, all the parameters can be derived for the proposal.
