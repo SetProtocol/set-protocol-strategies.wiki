@@ -71,10 +71,141 @@ Manager contracts encode the logic for determining new allocations. Each manager
 
 5. **Determine proposal parameters:** The Manager next calculates the auction price parameters. The auctionTimeToPivot is hard-coded into the contract upon instantiation. The auctionStartPrice and the auctionPivotPrice are determined as a function of the “fair price” of the auction and the auctionTimeToPivot. “Fair price” is the ratio of the total cost of the nextSet to the total cost of the currentSet. If the nextSet is worth $1,500 and the currentSet SetToken is worth $1,200, the “fair value” is 1500/1200=1.25.
 
- In order to aid price discovery there must be ample granularity in auction prices. Most Managers target 30 
- minutes spent within every 1% range. Using this target the total price range of the auction is calculated with 
- the formula:
+   In order to aid price discovery there must be ample granularity in auction prices. Most Managers target 30 
+minutes spent within every 1% range. Using this target the total price range of the auction is calculated with 
+the formula:
 
- By placing the “fair value” at the center of the range, the auctionStartPrice and the auctionPivotPrice can be 
- calculated. With the returned address from the nextSet creation, all the parameters can be derived for the 
- proposal.
+   By placing the “fair value” at the center of the range, the auctionStartPrice and the auctionPivotPrice can be 
+calculated. With the returned address from the nextSet creation, all the parameters can be derived for the 
+proposal.
+
+### BTCETHRebalancingManager
+The BTCETHRebalancingManager contains logic for managing rebalances of Sets containing BTC and ETH. These Sets can be used to implement any buy/sell strategy with the two but generally are used for Buy and Hold strategies. Its functions are as follows:
+
+**constructor(see params below)**
+
+|Property|Type|Description|
+|---|---|---|
+|_coreAddress|address|Address of Core in the Set Protocol system.|
+|_btcPriceFeedAddress|address|Address of the MakerDAO Bitcoin-USD medianizer contract. Data from this feed will be used to create the nextSet address, and calculate proposal parameters.|
+|_ethPriceFeedAddress|address|Address of the MakerDAO Ether-USD medianizer contract. Data from this feed will be used to create the nextSet address, and calculate proposal parameters.|
+|_btcAddress|address|Address of Wrapped Bitcoin, an ERC20 compliant Bitcoin token, used to create the nextSet during manager proposals.|
+|_ethAddress|address|Address of Wrapped Ethereum, an ERC20 compliant Ether token, used to create the nextSet during manager proposals.|
+|_setTokenFactory|address|Address of the SetTokenFactory tracked by Core, which will be used to deploy the nextSet address.|
+|_auctionLibrary|address|Address of the auction price library to be used for Dutch Auction pricing. The Auction Library must be tracked by Core.|
+|_auctionTimeToPivot|uint256|The time in seconds after the auction start time in which the price pivots from a Linear to Exponential curve. The time to pivot must be within the range specified on the Rebalancing Set Token's associated Rebalancing Set Token factory.|
+|_multipliers|uint256[2]|Token multipliers used to determine relative allocations between Bitcoin and Ether. Target allocation is determined by a simple equation, ```btcAllocation = btcMultiplier / (btcMultiplier + ethMultiplier)```. The input should correspond to [`btcMultiplier`, `ethMultiplier`].|
+|_allocationBounds|uint256[2]|Minimum percent deviation from expected allocation before a proposal can be triggered. The input should correspond to [lowerBound, upperBound].|
+
+**propose(address _rebalancingSetTokenAddress):** The implementation for `propose` is as follows:
+1. **Check Rebalancing Set conditions:** Proceeds as outlined in the above section.
+2. **Query data from oracles:** In this case we query the MakerDAO WBTC and WETH oracles.
+3. **Verify Price Triggers Met:** For the BTCETHRebalancingManager the current USD allocation of BTC is calculated. If the BTC allocation is outside of the allocationBounds defined on contract creation then the rebalance moves forward.
+4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units required to meet the target allocation. In order to simplify the math, the nextSet targets a USD value equal to:
+
+      ```(ethMultiplier + btcMultiplier) max(ETH price, BTC price)```
+
+   The units of the more expensive token (“maxToken”) is set to `1 * assetMultiplier` and the other token (“minToken”) units is calculated as the exchange rate of `(maxToken/minToken) * assetMultiplier`. Additionally, a `DECIMAL_DIFFERENCE_MULTIPLIER` must be applied to the ETH units due to the difference in token decimals between WETH (18) and WBTC (8). The nextSet uses `10 ** 10` for a natural unit.
+
+   In the event that ETH’s price exceeds BTC, a price precision constant (`PRICE_PRECISION`) of `100` is multiplied to both units so that there are not big rounding errors for the BTC units. Additionally, the naturalUnit of the resulting nextSet is bumped to `10 ** 12` in order to keep it’s dollar valuation close to the currentSet.
+
+   ```  
+        uint256 nextSetNaturalUnit;
+        uint256[] memory nextSetUnits = new uint256[](2);      
+        if (_btcPrice >= _ethPrice) {
+            // Calculate ethereum nextSetUnits, determined by the following equation:
+            // (btcPrice / ethPrice) * (10 ** (ethDecimal - btcDecimal))
+            uint256 ethUnits = _btcPrice.mul(DECIMAL_DIFF_MULTIPLIER).div(_ethPrice);
+
+            // Create unit array and define natural unit
+            nextSetUnits[0] = btcMultiplier;
+            nextSetUnits[1] = ethUnits.mul(ethMultiplier);
+            nextSetNaturalUnit = 10 ** 10;
+        } else {
+            // Calculate btc nextSetUnits as (ethPrice / btcPrice) * 100. 100 is used to add
+            // precision. The increase in unit amounts is offset by increasing the
+            // nextSetNaturalUnit by two orders of magnitude so that issuance cost is still
+            // roughly the same
+            uint256 ethBtcPrice = _ethPrice.mul(PRICE_PRECISION).div(_btcPrice);
+
+            // Create unit array and define natural unit
+            nextSetUnits[0] = ethBtcPrice.mul(btcMultiplier);
+            nextSetUnits[1] = PRICE_PRECISION.mul(DECIMAL_DIFF_MULTIPLIER).mul(ethMultiplier);
+            nextSetNaturalUnit = 10 ** 12;
+        }
+   ```
+   Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external `createSet` function with the SetTokenFactory address.
+
+5. **Determine Proposal Parameters:** Proceeds as outlined in the above section.
+
+### BTCDAIRebalancingManager
+The BTCDAIRebalancingManager contains logic for managing rebalances of Sets containing BTC and DAI. These Sets can be used to implement any buy/sell strategy with the two but generally are used for Range Bound strategies. Its functions are as follows:
+
+**constructor(see below for params):**
+
+|Property|Type|Description|
+|---|---|---|
+|_coreAddress|address|Address of Core in the Set Protocol system.|
+|_btcPriceFeedAddress|address|Address of the MakerDAO Bitcoin-USD medianizer contract. Data from this feed will be used to create the nextSet address, and calculate proposal parameters.|
+|_daiAddress|address|Address of Dai, an ERC20 compliant stable token, used to create the nextSet during manager proposals.|
+|_btcAddress|address|Address of Wrapped Bitcoin, an ERC20 compliant Bitcoin token, used to create the nextSet during manager proposals.|
+|_setTokenFactory|address|Address of the SetTokenFactory tracked by Core, which will be used to deploy the nextSet address.|
+|_auctionLibrary|address|Address of the auction price library to be used for Dutch Auction pricing. The Auction Library must be tracked by Core.|
+|_auctionTimeToPivot|uint256|The time in seconds after the auction start time in which the price pivots from a Linear to Exponential curve. The time to pivot must be within the range specified on the Rebalancing Set Token's associated Rebalancing Set Token factory.|
+|_multipliers|uint256[2]|Token multipliers used to determine relative allocations between Bitcoin and Ether. Target allocation is determined by a simple equation, ```daiAllocation = daiMultiplier / (btcMultiplier + daiMultiplier)```. The input should correspond to [`daiMultiplier`, `btcMultiplier`].|
+|_allocationBounds|uint256[2]|Minimum percent deviation from expected allocation before a proposal can be triggered. The input should correspond to [lowerBound, upperBound].|
+
+**propose(address _rebalancingSetTokenAddress):** The implementation for `propose` is as follows:
+1. **Check Rebalancing Set conditions:** Proceeds as outlined in the above section.
+2. **Query data from oracles:** In this case we query the MakerDAO WBTC oracle. Dai is fixed at $1 (represented by a constant `10 ** 18`).
+3. **Verify Price Triggers Met:** For the BTCDAIRebalancingManager the current USD allocation of Dai is calculated. If the Dai allocation is outside of the allocationBounds defined on contract creation then the rebalance moves forward. *(Note: This means that the allocation lowerBound represents the required BTC price **increase** to rebalance)*.
+4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units required to meet the target allocation. In order to simplify the math, the nextSet targets a USD value equal to:
+
+      ```(daiMultiplier + btcMultiplier) max(Dai price, BTC price)```
+
+   The units of the more expensive token (“maxToken”) is set to `1 * assetMultiplier * PRICE_PRECISION` and the other token (“minToken”) units is calculated as the exchange rate of `(maxToken/minToken) * assetMultiplier * PRICE_PRECISION` (Note: `PRICE_PRECISION` is hard-coded to 1). Additionally, a `DECIMAL_DIFFERENCE_MULTIPLIER` must be applied to the Dai units due to the difference in token decimals between Dai (18) and WBTC (8). The nextSet uses `10 ** 10` for a natural unit.
+
+   ```
+        uint256[] memory nextSetUnits = new uint256[](2);
+        uint256 nextSetNaturalUnit = DECIMAL_DIFF_MULTIPLIER.mul(PRICE_PRECISION);
+        if (_btcPrice >= DAI_PRICE) {
+            // Dai nextSetUnits is equal the USD Bitcoin price
+            uint256 daiUnits = _btcPrice.mul(DECIMAL_DIFF_MULTIPLIER).div(DAI_PRICE);
+
+            // Create unit array and define natural unit
+            nextSetUnits[0] = daiUnits.mul(daiMultiplier).mul(PRICE_PRECISION);
+            nextSetUnits[1] = btcMultiplier.mul(PRICE_PRECISION);          
+        } else {
+            // Calculate btc nextSetUnits as (daiPrice/btcPrice)*100. 100 is used to add 
+            // precision.
+            uint256 btcDaiPrice = DAI_PRICE.mul(PRICE_PRECISION).div(_btcPrice);
+
+            // Create unit array and define natural unit
+            nextSetUnits[0] = daiMultiplier.mul(DECIMAL_DIFF_MULTIPLIER).mul(PRICE_PRECISION); 
+            nextSetUnits[1] = btcDaiPrice.mul(btcMultiplier);        
+        }
+   ```
+   Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external createSet function with the SetTokenFactory address.
+5. **Determine Proposal Parameters:** Proceeds as outlined in the above section.
+
+### ETHDAIRebalancingManager
+The ETHDAIRebalancingManager contains logic for managing rebalances of Sets containing ETH and DAI. These Sets can be used to implement any buy/sell strategy with the two but generally are used for Range Bound strategies. Its functions are as follows:
+
+**constructor(see below for params):**
+
+|Property|Type|Description|
+|---|---|---|
+|_coreAddress|address|Address of Core in the Set Protocol system.|
+|_ethPriceFeedAddress|address|Address of the MakerDAO Ethereum-USD medianizer contract. Data from this feed will be used to create the nextSet address, and calculate proposal parameters.|
+|_daiAddress|address|Address of Dai, an ERC20 compliant stable token, used to create the nextSet during manager proposals.|
+|_ethAddress|address|Address of Wrapped Ethereum, an ERC20 compliant Ethereum token, used to create the nextSet during manager proposals.|
+|_setTokenFactory|address|Address of the SetTokenFactory tracked by Core, which will be used to deploy the nextSet address.|
+|_auctionLibrary|address|Address of the auction price library to be used for Dutch Auction pricing. The Auction Library must be tracked by Core.|
+|_auctionTimeToPivot|uint256|The time in seconds after the auction start time in which the price pivots from a Linear to Exponential curve. The time to pivot must be within the range specified on the Rebalancing Set Token's associated Rebalancing Set Token factory.|
+|_multipliers|uint256[2]|Token multipliers used to determine relative allocations between Bitcoin and Ether. Target allocation is determined by a simple equation, ```daiAllocation = daiMultiplier / (ethMultiplier + daiMultiplier)```. The input should correspond to [`daiMultiplier`, `ethMultiplier`].|
+|_allocationBounds|uint256[2]|Minimum percent deviation from expected allocation before a proposal can be triggered. The input should correspond to [lowerBound, upperBound].|
+
+**propose(address _rebalancingSetTokenAddress):** The implementation for `propose` is as follows:
+1. **Check Rebalancing Set conditions:** Proceeds as outlined in the above section.
+2. **Query data from oracles:** In this case we query the MakerDAO WETH oracle. Dai is fixed at $1 (represented by a constant `10 ** 18`).
+3. **Verify Price Triggers Met:** For the ETHDAIRebalancingManager the current USD allocation of Dai is calculated. If the Dai allocation is outside of the allocationBounds defined on contract creation then the rebalance moves forward. *(Note: This means that the allocation lowerBound represents the required ETH price **increase** to rebalance).*
