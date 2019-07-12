@@ -43,3 +43,8 @@ The MovingAverageOracle leverages data available from the HistoricalPriceFeed to
 **getSourceMedianizer():** Returns the medianizer that the HistoricalPriceFeed underlying the MovingAverageOracle uses.
 
 ### Current Deployed Contracts
+**HistoricalPriceFeed**
+
+|Network|Address|updateFrequency|Asset|medianizerAddress|
+|---|---|---|---|---|
+|Mainnet|0x7956cE4fbA992987A11bd44ff0Ddb62504711Be8|Daily|Wrapped Ethereum|0x729D19f657BD0614b4985Cf1D82531c67569197B|
