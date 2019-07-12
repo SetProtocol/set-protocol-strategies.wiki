@@ -48,3 +48,4 @@ The MovingAverageOracle leverages data available from the HistoricalPriceFeed to
 |Network|Address|updateFrequency|Asset|medianizerAddress|
 |---|---|---|---|---|
 |Mainnet|0x7956cE4fbA992987A11bd44ff0Ddb62504711Be8|Daily|Wrapped Ethereum|0x729D19f657BD0614b4985Cf1D82531c67569197B|
+|Kovan|0x44Fd7B522255d6Ff8DF234488F9031e5c91373d7|Daily|Wrapped Ethereum|0x9Fe3077E4468e503a304909B6005E69D5C5B8907|
