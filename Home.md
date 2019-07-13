@@ -67,15 +67,19 @@ Manager contracts encode the logic for determining new allocations. Each manager
 
 3. **Verify price triggers met:** Once the price data has been received, a series of calculations are run to verify that the percent allocations of the current Set are outside the allocation bounds.
 
-4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units and naturalUnit (for more on unit and naturalUnits see our [white paper](https://www.setprotocol.com/pdf/set_protocol_whitepaper.pdf)) required to meet the target allocation. Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external createSet function with the SetTokenFactory address.
+4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units and naturalUnit (for more on unit and naturalUnits see our [white paper](https://www.setprotocol.com/pdf/set_protocol_whitepaper.pdf)) required to meet the target allocation. Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external `createSet` function with the SetTokenFactory address.
 
-5. **Determine proposal parameters:** The Manager next calculates the auction price parameters. The auctionTimeToPivot is hard-coded into the contract upon instantiation. The auctionStartPrice and the auctionPivotPrice are determined as a function of the “fair price” of the auction and the auctionTimeToPivot. “Fair price” is the ratio of the total cost of the nextSet to the total cost of the currentSet. If the nextSet is worth $1,500 and the currentSet SetToken is worth $1,200, the “fair value” is 1500/1200=1.25.
+5. **Determine proposal parameters:** The Manager next calculates the auction price parameters. The auctionTimeToPivot is hard-coded into the contract upon instantiation. The auctionStartPrice and the auctionPivotPrice are determined as a function of the “fair price” of the auction and the auctionTimeToPivot. `fairValue` is the ratio of the total cost of the nextSet to the total cost of the currentSet. If the nextSet is worth $1,500 and the currentSet SetToken is worth $1,200, then `fairValue = 1500 / 1200 = 1.25`.
+
+   To maintain granularity a `priceDenominator` from the LinearAuctionPriceCurve, is applied to the `fairValue`, thus if the `priceDenominator` is `1000`, `fairValue = 1.25 * 1000 = 1250`.
 
    In order to aid price discovery there must be ample granularity in auction prices. Most Managers target 30 
 minutes spent within every 1% range. Using this target the total price range of the auction is calculated with 
 the formula:
 
-   By placing the “fair value” at the center of the range, the auctionStartPrice and the auctionPivotPrice can be 
+   `priceRange = (auctionTimeToPivot/THIRTY_MINUTES_IN_SECONDS) * (fairValue/100)`
+
+   By placing `fairValue` at the center of the range, the auctionStartPrice and the auctionPivotPrice can be 
 calculated. With the returned address from the nextSet creation, all the parameters can be derived for the 
 proposal.
 
@@ -103,7 +107,7 @@ The BTCETHRebalancingManager contains logic for managing rebalances of Sets cont
 3. **Verify Price Triggers Met:** For the BTCETHRebalancingManager the current USD allocation of BTC is calculated. If the BTC allocation is outside of the allocationBounds defined on contract creation then the rebalance moves forward.
 4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units required to meet the target allocation. In order to simplify the math, the nextSet targets a USD value equal to:
 
-      ```(ethMultiplier + btcMultiplier) max(ETH price, BTC price)```
+      ```(ethMultiplier + btcMultiplier) * max(ETH price, BTC price)```
 
    The units of the more expensive token (“maxToken”) is set to `1 * assetMultiplier` and the other token (“minToken”) units is calculated as the exchange rate of `(maxToken/minToken) * assetMultiplier`. Additionally, a `DECIMAL_DIFFERENCE_MULTIPLIER` must be applied to the ETH units due to the difference in token decimals between WETH (18) and WBTC (8). The nextSet uses `10 ** 10` for a natural unit.
 
@@ -161,7 +165,7 @@ The BTCDAIRebalancingManager contains logic for managing rebalances of Sets cont
 3. **Verify Price Triggers Met:** For the BTCDAIRebalancingManager the current USD allocation of Dai is calculated. If the Dai allocation is outside of the allocationBounds defined on contract creation then the rebalance moves forward. *(Note: This means that the allocation lowerBound represents the required BTC price **increase** to rebalance)*.
 4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units required to meet the target allocation. In order to simplify the math, the nextSet targets a USD value equal to:
 
-      ```(daiMultiplier + btcMultiplier) max(Dai price, BTC price)```
+      ```(daiMultiplier + btcMultiplier) * max(Dai price, BTC price)```
 
    The units of the more expensive token (“maxToken”) is set to `1 * assetMultiplier * PRICE_PRECISION` and the other token (“minToken”) units is calculated as the exchange rate of `(maxToken/minToken) * assetMultiplier * PRICE_PRECISION` (Note: `PRICE_PRECISION` is hard-coded to 1). Additionally, a `DECIMAL_DIFFERENCE_MULTIPLIER` must be applied to the Dai units due to the difference in token decimals between Dai (18) and WBTC (8). The nextSet uses `10 ** 10` for a natural unit.
 
@@ -185,7 +189,7 @@ The BTCDAIRebalancingManager contains logic for managing rebalances of Sets cont
             nextSetUnits[1] = btcDaiPrice.mul(btcMultiplier);        
         }
    ```
-   Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external createSet function with the SetTokenFactory address.
+   Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external `createSet` function with the SetTokenFactory address.
 5. **Determine Proposal Parameters:** Proceeds as outlined in the above section.
 
 ### ETHDAIRebalancingManager
@@ -209,3 +213,87 @@ The ETHDAIRebalancingManager contains logic for managing rebalances of Sets cont
 1. **Check Rebalancing Set conditions:** Proceeds as outlined in the above section.
 2. **Query data from oracles:** In this case we query the MakerDAO WETH oracle. Dai is fixed at $1 (represented by a constant `10 ** 18`).
 3. **Verify Price Triggers Met:** For the ETHDAIRebalancingManager the current USD allocation of Dai is calculated. If the Dai allocation is outside of the allocationBounds defined on contract creation then the rebalance moves forward. *(Note: This means that the allocation lowerBound represents the required ETH price **increase** to rebalance).*
+4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units required to meet the target allocation. In order to simplify the math, the nextSet targets a USD value equal to:
+
+      ```(daiMultiplier + ethMultiplier) * max(Dai price, ETH price)```
+
+   The units of the more expensive token (“maxToken”) is set to `1 * assetMultiplier * PRICE_PRECISION` and the other token (“minToken”) units is calculated as the exchange rate of `(maxToken/minToken) * assetMultiplier * PRICE_PRECISION` (Note: `PRICE_PRECISION` is hard-coded to `100`). The nextSet uses `10 ** 10` for a natural unit.
+
+   ```
+        uint256[] memory nextSetUnits = new uint256[](2);
+        uint256 nextSetNaturalUnit = PRICE_PRECISION;
+
+        if (_ethPrice >= DAI_PRICE) {
+            // Dai nextSetUnits is equal the USD Ethereum price
+            uint256 daiUnits = _ethPrice.mul(PRICE_PRECISION).div(DAI_PRICE);
+
+            // Create unit array and define natural unit
+            nextSetUnits[0] = daiUnits.mul(daiMultiplier);
+            nextSetUnits[1] = ethMultiplier.mul(PRICE_PRECISION);          
+        } else {
+            // Calculate dai nextSetUnits as (daiPrice/ethPrice)*100. 100 is used to add 
+            // precision.
+            uint256 ethDaiPrice = DAI_PRICE.mul(PRICE_PRECISION).div(_ethPrice);
+
+            // Create unit array and define natural unit
+            nextSetUnits[0] = daiMultiplier.mul(PRICE_PRECISION); 
+            nextSetUnits[1] = ethDaiPrice.mul(ethMultiplier);         
+        }
+   ```
+   Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external `createSet` function with the SetTokenFactory address.
+5. **Determine Proposal Parameters:** Proceeds as outlined in the above section.
+
+### MACOStrategyManager
+The MACOStrategyManager contains logic to execute a moving average crossover (MACO) strategy for any asset. The strategy flips entirely between a volatile asset and a stable asset unlike either ETHDAI or BTCDAI which only reallocate back to a set percentage. Additionally, the proposal process requires two function calls instead of the usual one in order for the signal to be confirmed. Consequently, there will be additional logic required to execute proposals.
+
+** constructor(see below for params):**
+
+|Property|Type|Description|
+|---|---|---|
+|_coreAddress|address|Address of Core in the Set Protocol system.|
+|_movingAveragePriceFeed|address|Address of the MovingAverageOracle defined in the previous section. The underlying asset’s oracle can be retrieved from the MovingAverageOracle.|
+|_stableAssetAddress|address|Address of stable asset used in strategy. Could be Dai, USDC, etc.|
+|_riskAssetAddress|address|Address of risk asset used in strategy.|
+|_initialStableCollateralAddress|address|Address of the Set Token representing the strategy’s stable collateral.|
+|_initialRiskCollateralAddress|address|Address of the Set Token representing the strategy’s risk collateral.|
+|_setTokenFactory|address|Address of the SetTokenFactory tracked by Core, which will be used to deploy the nextSet address.|
+|_auctionLibrary|address|Address of the auction price library to be used for Dutch Auction pricing. The Auction Library must be tracked by Core.|
+|_movingAverageDays|uint256|The amount of days to use in moving average calculation.|
+|_auctionTimeToPivot|uint256|The time in seconds after the auction start time in which the price pivots from a Linear to Exponential curve. The time to pivot must be within the range specified on the Rebalancing Set Token's associated Rebalancing Set Token factory.|
+|_crossoverConfirmationBounds|uint256[2]|The minimum and maximum time in seconds confirm confirmation can be called after the last initial crossover confirmation.|
+
+**initialize(address _rebalancingSetTokenAddress):** This function sets the Rebalancing Set Token address that the manager is associated with. This function can only be called once during initialization by the contract deployer, after which no address has the ability to change the Rebalancing Set Token address.
+
+**initialPropose():** `initialPropose` is called to kick off the rebalance process. If conditions are met, the block time stamp is logged and begins a "confirmation period" where the manager checks to see that the price remains crossed over the moving average. The implementation for `initialPropose` is as follows:
+1. **Check Rebalancing Set conditions:** Proceeds as outlined in the above section however a check is made to make sure that the manager is not within `crossoverConfirmationMaxTime` of last successful `initialPropose` call, without this check someone could continually call `initalPropose` and never allow the manager to create a proposal.
+2. **Query data from oracles:** In this case we query the riskAsset's price oracle and the risk asset's MovingAverageOracle associated with the manager. The MovingAverageOracle is queried for the `movingAverageDays` moving average.
+3. **Verify Price Triggers Met:** The manager checks to see what collateral the Rebalancing Set is currently using. If currently using risk collateral then checks to see if the risk asset price has crossed below the moving average (and vice versa).
+
+   ```
+        if (usingRiskCollateral()) {
+            // If currently holding risk asset (riskOn) check to see if price is below MA, otherwise revert.
+            require(
+                _movingAveragePrice > _riskAssetPrice,
+                "MACOStrategyManager.checkPriceTriggerMet: Risk asset price must be below moving average price"
+            );
+        } else {
+            // If currently holding stable asset (not riskOn) check to see if price is above MA, otherwise revert.
+            require(
+                _movingAveragePrice < _riskAssetPrice,
+                "MACOStrategyManager.checkPriceTriggerMet: Risk asset price must be above moving average price"
+            );
+        } 
+   ```
+   
+   If price trigger met then `lastCrossoverConfirmationTimestamp` is logged and the manager waits to confirm the signal.
+
+**confirmPropose():** `confirmPropose` is called to confirm the signal first seen when `initialPropose` was called. The crossover must be reconfirmed once between the time frame passed into the manager as `_crossoverConfirmationBounds` in the constructor. Once confirmed a proposal will be generated and sent to the Rebalancing Set Token. If the crossover does not reoccur within that time period then `initialPropose` must be called to reset the time stamp and restart the proposal process, any `confirmPropose` calls before or after the confirmation time period will revert. The implementation for `confirmPropose` is as follows:
+1. **Check Rebalancing Set conditions:** Proceeds as outlined in the above section however a check is made to make sure that the manager is currently in a "confirmation period" (`block.timestamp >= lastCrossoverConfirmationTimestamp.add(crossoverConfirmationMinTime) && block.timestamp <= lastCrossoverConfirmationTimestamp.add(crossoverConfirmationMaxTime)`).
+2. **Query data from oracles:** In this case we query the riskAsset's price oracle and the risk asset's MovingAverageOracle associated with the manager. The MovingAverageOracle is queried for the `movingAverageDays` moving average.
+3. **Verify Price Triggers Met:** See same step in `initialPropose` for logic.
+4. **Determine next allocation:**
+5. **Determine Proposal Parameters:** Proceeds mostly outlined in the above section, however due to the more price-sensitive nature of the strategy the auction is sped up to 1% move every 10 minutes. This means that a similar range of prices are explored during the auction (which is generally shorter in duration than the other managers), however this comes with a loss in price granularity. Formula for `priceRange` is as follows:
+
+   `priceRange = (auctionTimeToPivot/TEN_MINUTES_IN_SECONDS) * (fairValue/100)`
+  
+
