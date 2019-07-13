@@ -289,10 +289,10 @@ The MACOStrategyManager contains logic to execute a moving average crossover (MA
 
 **confirmPropose():** `confirmPropose` is called to confirm the signal first seen when `initialPropose` was called. The crossover must be reconfirmed once between the time frame passed into the manager as `_crossoverConfirmationBounds` in the constructor. Once confirmed a proposal will be generated and sent to the Rebalancing Set Token. If the crossover does not reoccur within that time period then `initialPropose` must be called to reset the time stamp and restart the proposal process, any `confirmPropose` calls before or after the confirmation time period will revert. The implementation for `confirmPropose` is as follows:
 1. **Check Rebalancing Set conditions:** Proceeds as outlined in the above section however a check is made to make sure that the manager is currently in a "confirmation period" (`block.timestamp >= lastCrossoverConfirmationTimestamp.add(crossoverConfirmationMinTime) && block.timestamp <= lastCrossoverConfirmationTimestamp.add(crossoverConfirmationMaxTime)`).
-2. **Query data from oracles:** In this case we query the riskAsset's price oracle and the risk asset's MovingAverageOracle associated with the manager. The MovingAverageOracle is queried for the `movingAverageDays` moving average.
+2. **Query data from oracles:** See same step in `initialPropose` for logic.
 3. **Verify Price Triggers Met:** See same step in `initialPropose` for logic.
 4. **Determine next allocation:**
-5. **Determine Proposal Parameters:** Proceeds mostly outlined in the above section, however due to the more price-sensitive nature of the strategy the auction is sped up to 1% move every 10 minutes. This means that a similar range of prices are explored during the auction (which is generally shorter in duration than the other managers), however this comes with a loss in price granularity. Formula for `priceRange` is as follows:
+5. **Determine Proposal Parameters:** Proceeds mostly outlined in the above section, however due to the more price-sensitive nature of the strategy the auction duration is shortened and price change is sped up to 1% move every 10 minutes. This means that a similar range of prices are still explored during the auction, however this comes with a loss in price granularity. The subsequent formula for `priceRange` remains the same just with a different constant in the divisor:
 
    `priceRange = (auctionTimeToPivot/TEN_MINUTES_IN_SECONDS) * (fairValue/100)`
   
