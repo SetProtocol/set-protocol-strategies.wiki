@@ -14,6 +14,8 @@ The implementation of this system follows the same general pattern for all Smart
 4. Manager calculates auction parameters based off the difference in value between the old collateral and new collateral.
 5. Manager sends proposal to Rebalancing Set Token which puts Rebalancing Set Token into Proposal state and starts the countdown to the beginning of the auction.
 
+![](https://github.com/SetProtocol/set-protocol-strategies/blob/master/wikiAssets/img/image1.png)
+
 # Contracts
 ## Oracles
 ### Maker Oracles
