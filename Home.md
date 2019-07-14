@@ -12,7 +12,7 @@ The implementation of this system follows the same general pattern for all Smart
 2. Manager queries its respective Oracles and determines whether price triggers have been met for a new rebalance
 3. Manager selects new allocations for the strategy (represented by Set Tokens) by either creating a new Set Token or selecting between previously created Set Tokens.
 4. Manager calculates auction parameters based off the difference in value between the old collateral and new collateral.
-5.Manager sends proposal to Rebalancing Set Token which puts Rebalancing Set Token into Proposal state and starts the countdown to the beginning of the auction.
+5. Manager sends proposal to Rebalancing Set Token which puts Rebalancing Set Token into Proposal state and starts the countdown to the beginning of the auction.
 
 # Contracts
 ## Oracles
@@ -23,22 +23,22 @@ At a high level, Maker’s oracles (also known as `medianizer`) read from a set 
 
 ### HistoricalPriceFeed
 
-Currently, HistoricalPriceFeeds use data from Maker’s oracles to build a price history for the underlying asset, but any oracle adhering to Maker's interface could be used. The HistoricalPriceFeed is intended to represent the historical prices of one asset at consistent time intervals. Additionally there is a defined upper limit to the amount of historical data, after which old data is overwritten. The HistoricalPriceFeed’s functions are as follows:
+Currently, HistoricalPriceFeeds use data from Maker’s oracles to build a price history for the underlying asset, but any oracle adhering to Maker's interface could be used. The HistoricalPriceFeed is intended to represent the historical prices of one asset at consistent time intervals. Additionally, there is a defined upper limit to the amount of historical data, after which old data is overwritten. The HistoricalPriceFeed’s functions are as follows:
 
-**constructor(uint256 _updateFrequency, address _medianizerAddress, string _dataDescription, uint256[] _seededArray):** Upon instantiation the parameters of the price feed are set. The _updateFrequency sets the minimum amount of time allowed to pass between data points and the _medianizerAddress gives what oracle to read data from (thus implying the underlying asset it’s gathering data for). Additionally a _dataDescription is passed so that one can easily tell the parameters of the HistoricalPriceFeed off-chain, and the price feed can be seeded with values in order for immediate use in production.
+**constructor(uint256 _updateFrequency, address _medianizerAddress, string _dataDescription, uint256[] _seededArray):** Upon instantiation the parameters of the price feed are set. The `_updateFrequency` sets the minimum amount of time allowed to pass between data points and the `_medianizerAddress` gives what oracle to read data from (thus implying the underlying asset it’s gathering data for). Additionally, a `_dataDescription` is passed so that one can easily tell the parameters of the HistoricalPriceFeed off-chain, and the price feed can be seeded with values in order for immediate use in production.
 
-**poke():** Requires lastUpdatedAt + updateFrequency < current block timestamp. Assuming condition is met the underlying oracle’s price is logged and the lastUpdatedAt timestamp is updated. Anyone can call this function to update the HistoricalPriceFeed.
+**poke():** Requires `lastUpdatedAt + updateFrequency < current block timestamp`. Assuming condition is met the underlying oracle’s price is logged and the `lastUpdatedAt` timestamp is updated. Anyone can call this function to update the HistoricalPriceFeed.
 
-**read(uint256 _dataDays):** Returns array of _dataDays amount of historical price data. The returned array starts with the most recent price. If not enough data has been logged to satisfy _dataDays then the call will revert.
+**read(uint256 _dataDays):** Returns array of `_dataDays` length of historical price data. The returned array starts with the most recent price. If not enough data has been logged to satisfy `_dataDays` then the call will revert.
 
 **changeMedianizer(address _newMedianizerAddress):** Allow for an update to the underlying medianizer address in case old medianizer is corrupted or not maintained. Only owner of price feed can call.
 
 ### MovingAverageOracle
 The MovingAverageOracle leverages data available from the HistoricalPriceFeed to calculate a simple moving average of a desired amount of data points. The MovingAverageOracle’s functions are as follows:
 
-**constructor(address _priceFeed, string _dataDescription):** Sets the address of the HistoricalPriceFeed to read from and _dataDescription is passed so that one can easily tell the parameters of the MovingAverageOracle off-chain.
+**constructor(address _priceFeed, string _dataDescription):** Sets the address of the HistoricalPriceFeed to read from and `_dataDescription` is passed so that one can easily tell the parameters of the MovingAverageOracle off-chain.
 
-**read(uint256 _dataPoints):** Queries array of data from HistoricalPriceFeed of length _dataPoints and calculates the simple moving average of those data points.
+**read(uint256 _dataPoints):** Queries array of data from HistoricalPriceFeed of length `_dataPoints` and calculates the simple moving average of those data points.
 
 **getSourceMedianizer():** Returns the medianizer that the HistoricalPriceFeed underlying the MovingAverageOracle uses.
 
@@ -58,16 +58,16 @@ The MovingAverageOracle leverages data available from the HistoricalPriceFeed to
 |Kovan|0x813F19236b7d241A6a3b42384DEd85bc159549Da|Wrapped Ethereum|0x44Fd7B522255d6Ff8DF234488F9031e5c91373d7|
 
 ## Strategies
-Manager contracts encode the logic for determining new allocations. Each manager has its own little quirks based on the assets and strategies involved but in general maintain a similar proposal process. The steps found in each proposal process can be found below, for some Managers certain parts will be repeated, the math may vary, or additional checks may be required, you can find those deviations illuminated below.
+Manager contracts encode the logic for determining new allocations. Each manager has its own quirks based on the assets and strategies involved but in general maintain a similar proposal process. The steps found in each proposal process can be found below, for some Managers certain parts will be repeated, the math may vary, or additional checks may be required, you can find those deviations illuminated in each Manager's section.
 
 ### General Proposal Implementation
-1. **Check Rebalancing Set conditions:** A user calls the “propose” function on the Manager with the address of the associated Rebalancing Set Token. The Manager validates 1) the rebalanceInterval has elapsed since the last rebalance and 2) that the rebalancing Set address is tracked by Core.
+1. **Check Rebalancing Set conditions:** A user calls the `propose` function on the Manager with the address of the associated Rebalancing Set Token. The Manager validates 1) the `rebalanceInterval` has elapsed since the last rebalance and 2) that the rebalancing Set address is tracked by Core.
 
 2. **Query data from oracles:** The Manager pulls the most current price information (represented as an 18 decimal unsigned integer) from its associated oracles.
 
 3. **Verify price triggers met:** Once the price data has been received, a series of calculations are run to verify that the percent allocations of the current Set are outside the allocation bounds.
 
-4. **Determine next allocation:** Following the allocation verification, the nextSet is created by determining the units and naturalUnit (for more on unit and naturalUnits see our [white paper](https://www.setprotocol.com/pdf/set_protocol_whitepaper.pdf)) required to meet the target allocation. Once this math is completed, the nextSet address to rebalance into is created by calling Core’s external `createSet` function with the SetTokenFactory address.
+4. **Determine next allocation:** Following the allocation verification, the `nextSet` is created by determining the `units` and `naturalUnit` (for more on unit and naturalUnits see our [white paper](https://www.setprotocol.com/pdf/set_protocol_whitepaper.pdf)) required to meet the target allocation. Once this math is completed, the `nextSet` address to rebalance into is created by calling Core’s external `createSet` function with the SetTokenFactory address.
 
 5. **Determine proposal parameters:** The Manager next calculates the auction price parameters. The auctionTimeToPivot is hard-coded into the contract upon instantiation. The auctionStartPrice and the auctionPivotPrice are determined as a function of the “fair price” of the auction and the auctionTimeToPivot. `fairValue` is the ratio of the total cost of the nextSet to the total cost of the currentSet. If the nextSet is worth $1,500 and the currentSet SetToken is worth $1,200, then `fairValue = 1500 / 1200 = 1.25`.
 
@@ -79,8 +79,8 @@ the formula:
 
    `priceRange = (auctionTimeToPivot/THIRTY_MINUTES_IN_SECONDS) * (fairValue/100)`
 
-   By placing `fairValue` at the center of the range, the auctionStartPrice and the auctionPivotPrice can be 
-calculated. With the returned address from the nextSet creation, all the parameters can be derived for the 
+   By placing `fairValue` at the center of the range, the `auctionStartPrice` and the `auctionPivotPrice` can be 
+calculated. With the returned address from the nextSet creation, all the parameters can be are gathered for the 
 proposal.
 
 ### BTCETHRebalancingManager
@@ -301,7 +301,7 @@ The MACOStrategyManager contains logic to execute a moving average crossover (MA
             (riskCollateralAddress, stableCollateralDollarValue, riskCollateralDollarValue);
    ```
 
-   However, due to limitations put in place on the auction library if the one of the collateral's value ever exceeds the other by 4x, new collateral must be created. In this scenario, the new collateral being created is set equal in USD value to the current collateral. In order to avoid the edge case where the new collateral set would have 0 units due to rounding, the new potential units are checked to see if they are equal to 0. If so, then the units are recalculated with an underlying naturalUnit 10x greater than the previous calculation (learn about relationship between units and naturalUnits in our [white paper](https://www.setprotocol.com/pdf/set_protocol_whitepaper.pdf)), this continues until the new units are greater than 0.
+   However, due to limitations put in place on the auction library if the one of the collateral's value ever exceeds the other by 4x, new collateral must be created. In this scenario, the new collateral being created is set equal in USD value to the current collateral (using the same `naturalUnit` as the current collateral). In order to avoid the edge case where the new collateral set would have 0 units due to rounding, the new potential units are checked to see if they are equal to 0. If so, then the units are recalculated with an underlying naturalUnit 10x greater than the previous calculation (learn about relationship between units and naturalUnits in our [white paper](https://www.setprotocol.com/pdf/set_protocol_whitepaper.pdf)), this continues until the new units are greater than 0.
 
    ```
         // Calculate nextSetUnits such that the USD value of new Set is equal to the USD value of the Set
