@@ -291,7 +291,43 @@ The MACOStrategyManager contains logic to execute a moving average crossover (MA
 1. **Check Rebalancing Set conditions:** Proceeds as outlined in the above section however a check is made to make sure that the manager is currently in a "confirmation period" (`block.timestamp >= lastCrossoverConfirmationTimestamp.add(crossoverConfirmationMinTime) && block.timestamp <= lastCrossoverConfirmationTimestamp.add(crossoverConfirmationMaxTime)`).
 2. **Query data from oracles:** See same step in `initialPropose` for logic.
 3. **Verify Price Triggers Met:** See same step in `initialPropose` for logic.
-4. **Determine next allocation:**
+4. **Determine next allocation:** In most scenarios no new collateral needs to be created, the manager just flips between proposing `stableCollateralAddress` when currently using risk collateral and vice versa:
+   ```
+        (
+            address nextSetAddress,
+            uint256 currentSetDollarValue,
+            uint256 nextSetDollarValue
+        ) = usingRiskCollateral() ? (stableCollateralAddress, riskCollateralDollarValue, stableCollateralDollarValue) : 
+            (riskCollateralAddress, stableCollateralDollarValue, riskCollateralDollarValue);
+   ```
+
+   However, due to limitations put in place on the auction library if the one of the collateral's value ever exceeds the other by 4x, new collateral must be created. In this scenario, the new collateral being created is set equal in USD value to the current collateral. In order to avoid the edge case where the new collateral set would have 0 units due to rounding, the new potential units are checked to see if they are equal to 0. If so, then the units are recalculated with an underlying naturalUnit 10x greater than the previous calculation (learn about relationship between units and naturalUnits in our [white paper](https://www.setprotocol.com/pdf/set_protocol_whitepaper.pdf)), this continues until the new units are greater than 0.
+
+   ```
+        // Calculate nextSetUnits such that the USD value of new Set is equal to the USD value of the Set
+        // being rebalanced out of
+        uint256[] memory nextSetUnits = new uint256[](1);
+
+        uint256 potentialNextUnit = 0;
+        uint256 naturalUnitMultiplier = 1;
+        uint256 nextNaturalUnit;
+
+        // Calculate next units. If nextUnit is 0 then bump natural unit (and thus units) by factor of
+        // ten until unit is greater than 0
+        while (potentialNextUnit == 0) {
+            nextNaturalUnit = _replacementCollateralNaturalUnit.mul(naturalUnitMultiplier);
+            potentialNextUnit = calculateNextSetUnits(
+                _currentCollateralUSDValue,
+                _replacementUnderlyingPrice,
+                _replacementUnderlyingDecimals,
+                nextNaturalUnit
+            );
+            naturalUnitMultiplier = naturalUnitMultiplier.mul(10);            
+        }
+
+        nextSetUnits[0] = potentialNextUnit;
+        return (nextSetUnits, nextNaturalUnit);
+   ```
 5. **Determine Proposal Parameters:** Proceeds mostly outlined in the above section, however due to the more price-sensitive nature of the strategy the auction duration is shortened and price change is sped up to 1% move every 10 minutes. This means that a similar range of prices are still explored during the auction, however this comes with a loss in price granularity. The subsequent formula for `priceRange` remains the same just with a different constant in the divisor:
 
    `priceRange = (auctionTimeToPivot/TEN_MINUTES_IN_SECONDS) * (fairValue/100)`
