@@ -16,4 +16,4 @@ The implementation of this system follows the same general pattern for all Smart
 
 ![](https://github.com/SetProtocol/set-protocol-strategies/blob/master/wikiAssets/img/image1.png)
 
-See other pages for information on Oracles and Managers!
+See other pages for information on Oracles and Managers.
